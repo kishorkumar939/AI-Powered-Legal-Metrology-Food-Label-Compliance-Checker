@@ -1,0 +1,68 @@
+{
+  "acidity_regulators": {
+    "INS 260": "Acetic acid",
+    "INS 270": "Lactic acid",
+    "INS 296": "Malic acid",
+    "INS 300": "Ascorbic acid",
+    "INS 330": "Citric acid",
+    "INS 334": "Tartaric acid",
+    "INS 338": "Phosphoric acid",
+    "INS 500": "Sodium carbonates",
+    "INS 500(ii)": "Sodium hydrogen carbonate (Baking soda)",
+    "INS 524": "Sodium hydroxide"
+  },
+  "preservatives": {
+    "INS 200": "Sorbic acid",
+    "INS 202": "Potassium sorbate",
+    "INS 211": "Sodium benzoate",
+    "INS 220": "Sulphur dioxide",
+    "INS 223": "Sodium metabisulphite",
+    "INS 282": "Calcium propionate"
+  },
+  "antioxidants": {
+    "INS 300": "Ascorbic acid",
+    "INS 307": "Tocopherols (Vitamin E)",
+    "INS 319": "Tertiary butylhydroquinone (TBHQ)",
+    "INS 320": "Butylated hydroxyanisole (BHA)",
+    "INS 321": "Butylated hydroxytoluene (BHT)"
+  },
+  "emulsifiers_and_stabilizers": {
+    "INS 322": "Lecithins",
+    "INS 322(i)": "Soya lecithin",
+    "INS 407": "Carrageenan",
+    "INS 412": "Guar gum",
+    "INS 415": "Xanthan gum",
+    "INS 440": "Pectins",
+    "INS 452": "Polyphosphates (Sequestrants)",
+    "INS 471": "Mono- and di-glycerides of fatty acids"
+  },
+  "colours": {
+    "INS 100": "Curcumin (Turmeric)",
+    "INS 102": "Tartrazine",
+    "INS 110": "Sunset Yellow FCF",
+    "INS 122": "Carmoisine",
+    "INS 124": "Ponceau 4R",
+    "INS 127": "Erythrosine",
+    "INS 133": "Brilliant Blue FCF",
+    "INS 140": "Chlorophylls",
+    "INS 150a": "Plain Caramel",
+    "INS 150c": "Ammonia Caramel",
+    "INS 150d": "Sulphite Ammonia Caramel",
+    "INS 160a": "Beta-carotenes",
+    "INS 160c": "Paprika oleoresin (Capsanthin)"
+  },
+  "flavour_enhancers": {
+    "INS 621": "Monosodium glutamate (MSG)",
+    "INS 627": "Disodium 5'-guanylate",
+    "INS 631": "Disodium 5'-inosinate",
+    "INS 635": "Disodium 5'-ribonucleotides"
+  },
+  "sweeteners": {
+    "INS 950": "Acesulfame potassium",
+    "INS 951": "Aspartame",
+    "INS 954": "Saccharin",
+    "INS 955": "Sucralose",
+    "INS 960": "Steviol glycosides",
+    "INS 965": "Maltitol"
+  }
+}

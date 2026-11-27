@@ -1,0 +1,10 @@
+path: c:/Users/Kishor kumar/Downloads/legal-metrology-compliance-checker/legal-metrology-compliance-checker/dataset
+train: images/train
+val: images/val
+
+names:
+  0: net_quantity
+  1: mrp
+  2: manufacturer
+  3: barcode
+  4: unit_sale_price
