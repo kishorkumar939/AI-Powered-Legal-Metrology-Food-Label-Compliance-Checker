@@ -31,6 +31,32 @@ _INS_CODE_MAP: Dict[str, Dict[str, Any]] = {}
 _INS_NAME_MAP: Dict[str, Dict[str, Any]] = {}
 
 
+_AMBIGUOUS_INS_NAMES = {
+    "gold",
+    "silver",
+    "aluminium",
+    "fatty acids",
+    "salts of fatty acids",
+    "nitrogen",
+    "oxygen",
+    "argon",
+    "helium",
+    "chlorine",
+    "l-",
+    "l(+)-",
+    "al, ca, na, mg, k",
+    "synthetic",
+    "natural extracts",
+    "food grade",
+}
+
+
+def _normalize_ins_code(raw: str) -> str:
+    """Normalizes an INS code string (e.g. 'INS 500 (ii)' -> '500(ii)')."""
+    cleaned = re.sub(r"\s+", "", raw.upper().replace("INS", "")).lower()
+    return cleaned
+
+
 def load_ins_database() -> Dict[str, Dict[str, str]]:
     """Loads the INS dictionary from JSON file and builds fast lookup indices."""
     global _INS_DATABASE, _INS_CODE_MAP, _INS_NAME_MAP
@@ -55,11 +81,15 @@ def load_ins_database() -> Dict[str, Dict[str, str]]:
             "preservatives": "Preservatives",
             "antioxidants": "Antioxidants",
             "emulsifiers_and_stabilizers": "Emulsifiers & Stabilizers",
+            "anticaking_and_firming_agents": "Anticaking & Firming Agents",
             "colours": "Colours",
             "flavour_enhancers": "Flavour Enhancers",
+            "glazing_agents_and_gases": "Glazing Agents, Flour Treatment & Gases",
             "sweeteners": "Sweeteners",
+            "enzymes_and_starches": "Enzymes, Bulking Agents & Starches",
         }
 
+        all_entries = []
         for cat_key, items in _INS_DATABASE.items():
             cat_name = category_display.get(cat_key, cat_key.replace("_", " ").title())
             for code_key, chem_name in items.items():
@@ -70,32 +100,39 @@ def load_ins_database() -> Dict[str, Dict[str, str]]:
                     "status": "APPROVED",
                     "details": f"Permitted statutory {cat_name.lower()} under FSSAI Standards Regulations.",
                 }
+                all_entries.append((code_key, chem_name, entry))
 
-                # Index by raw number (e.g. '330', '296', '160c', '500(ii)')
-                raw_num = code_key.upper().replace("INS", "").strip().lower()
-                _INS_CODE_MAP[raw_num] = entry
-                _INS_CODE_MAP[code_key.lower()] = entry
+        # Pass 1: Register exact INS codes first so parent codes are never shadowed by sub-variants
+        for code_key, chem_name, entry in all_entries:
+            norm_code = _normalize_ins_code(code_key)
+            _INS_CODE_MAP[norm_code] = entry
+            _INS_CODE_MAP[code_key.lower()] = entry
 
-                # Also index base number without paren sub-types (e.g. '500', '322')
-                base_num = re.sub(r"\(.*?\)", "", raw_num).strip().lower()
-                if base_num not in _INS_CODE_MAP:
-                    _INS_CODE_MAP[base_num] = entry
+            # Index chemical names and common acronyms (e.g. TBHQ, MSG, BHA, BHT)
+            clean_name = re.sub(r"\(.*?\)", "", chem_name).strip().lower()
+            if len(clean_name) >= 3 and clean_name not in _AMBIGUOUS_INS_NAMES:
+                _INS_NAME_MAP[clean_name] = entry
 
-                # Index base code without trailing letters to catch OCR reading errors (e.g. '160c' -> '160')
-                base_num_no_letter = re.sub(r"[a-z]$", "", base_num).strip()
-                if base_num_no_letter not in _INS_CODE_MAP:
-                    _INS_CODE_MAP[base_num_no_letter] = entry
+            acronyms = re.findall(r"\((.*?)\)", chem_name)
+            for ac in acronyms:
+                ac_clean = ac.strip().lower()
+                if (
+                    len(ac_clean) >= 3
+                    and not ac_clean.startswith("ins")
+                    and ac_clean not in _AMBIGUOUS_INS_NAMES
+                ):
+                    _INS_NAME_MAP[ac_clean] = entry
 
-                # Index by chemical names and common acronyms (e.g. TBHQ, MSG, BHA, BHT)
-                clean_name = re.sub(r"\(.*?\)", "", chem_name).strip().lower()
-                if len(clean_name) >= 3:
-                    _INS_NAME_MAP[clean_name] = entry
+        # Pass 2: Register fallback base codes (without parens/suffix letters) only if unmapped
+        for code_key, _, entry in all_entries:
+            norm_code = _normalize_ins_code(code_key)
+            base_num = re.sub(r"\(.*?\)", "", norm_code).strip().lower()
+            if base_num and base_num not in _INS_CODE_MAP:
+                _INS_CODE_MAP[base_num] = entry
 
-                acronyms = re.findall(r"\((.*?)\)", chem_name)
-                for ac in acronyms:
-                    ac_clean = ac.strip().lower()
-                    if len(ac_clean) >= 3 and not ac_clean.startswith("ins"):
-                        _INS_NAME_MAP[ac_clean] = entry
+            base_num_no_letter = re.sub(r"[a-z]$", "", base_num).strip()
+            if base_num_no_letter and base_num_no_letter not in _INS_CODE_MAP:
+                _INS_CODE_MAP[base_num_no_letter] = entry
 
         # Fallback standard additions if missing
         if "160c" not in _INS_CODE_MAP:
@@ -144,12 +181,19 @@ def validate_ins_additives(text: str) -> List[Dict[str, Any]]:
     found_additives: List[Dict[str, Any]] = []
     seen_codes = set()
 
-    # Pre-process text to standardize separators
+    # Pre-process text to standardize separators and collapse spaces before sub-type parens (e.g. '500 (ii)' -> '500(ii)')
     normalized_text = text.replace("[", "(").replace("]", ")").replace(";", ",").replace(":", " : ")
+    normalized_text = re.sub(
+        r"\b([0-9]{3,4}[a-z]?)\s+(\([a-z0-9ivx]+\))",
+        r"\1\2",
+        normalized_text,
+        flags=re.IGNORECASE,
+    )
 
-    # Strategy 1: Direct 'INS [code]' pattern
-    for match in re.finditer(r"\bINS\s*([0-9]{3,4}(?:\([a-z0-9ivx]+\))?[a-z]?)\b", normalized_text, re.IGNORECASE):
-        raw_code = match.group(1).strip().lower()
+    # Strategy 1: Direct 'INS [code]' pattern (supports optional spaces before sub-type parens)
+    ins_code_regex = r"([0-9]{3,4}[a-z]?(?:\([a-z0-9ivx]+\))?)"
+    for match in re.finditer(rf"\bINS\s*{ins_code_regex}", normalized_text, re.IGNORECASE):
+        raw_code = _normalize_ins_code(match.group(1))
         if raw_code in _INS_CODE_MAP:
             entry = _INS_CODE_MAP[raw_code]
             if entry["code"] not in seen_codes:
@@ -157,16 +201,16 @@ def validate_ins_additives(text: str) -> List[Dict[str, Any]]:
                 found_additives.append(entry)
 
     # Strategy 2: Functional Category headers followed by numbers in parentheses/lists
-    # Example: 'Acidity (330, 296, 334)', 'Acidity Regulators (330, 296, 334)', 'Colour (160c)', 'Antioxidant (319, 320)'
+    # Supports nested sub-type parens like 'Raising Agent (500(ii))' or 'Emulsifiers (322(i), 471)'
     category_pattern = re.compile(
-        r"(?:acid(?:ity)?(?:\s*regulators?)?|preservatives?|antioxidants?|emulsifiers?(?:\s*(?:and|&)\s*stabilizers?)?|colou?r[s\w]*|flavou?r\s*enhancers?|sweeteners?|sequestrants?|ins(?:\s*numbers?)?)[\s:]*\(\s*([^\)\n\r]+)",
+        r"(?:acid(?:ity)?(?:\s*regulators?)?|preservatives?|antioxidants?|emulsifiers?(?:\s*(?:and|&)\s*stabilizers?)?|stabilizers?|thickeners?|gelling\s*agents?|anticaking\s*agents?|firming\s*agents?|glazing\s*agents?|raising\s*agents?|humectants?|bulking\s*agents?|flour\s*treatment\s*agents?|packaging\s*gas(?:es)?|colou?r(?:\s*retention\s*agents?)?[s\w]*|flavou?r\s*enhancers?|sweeteners?|sequestrants?|modified\s*starch(?:es)?|enzymes?|ins(?:\s*numbers?)?)[\s:]*\(\s*((?:[^()\n\r]|\([^()\n\r]*\))+)",
         re.IGNORECASE,
     )
     for match in category_pattern.finditer(normalized_text):
         inner_content = match.group(1)
-        sub_codes = re.findall(r"\b([0-9]{3,4}(?:\([a-z0-9ivx]+\))?[a-z]?)\b", inner_content, re.IGNORECASE)
+        sub_codes = re.findall(rf"\b{ins_code_regex}", inner_content, re.IGNORECASE)
         for sc in sub_codes:
-            clean_sc = sc.strip().lower()
+            clean_sc = _normalize_ins_code(sc)
             if clean_sc in _INS_CODE_MAP:
                 entry = _INS_CODE_MAP[clean_sc]
                 if entry["code"] not in seen_codes:
@@ -179,10 +223,16 @@ def validate_ins_additives(text: str) -> List[Dict[str, Any]]:
     )
     if is_ingredients_context:
         for code_num, entry in _INS_CODE_MAP.items():
-            if entry["code"] in seen_codes:
+            if code_num.startswith("ins") or entry["code"] in seen_codes:
                 continue
-            # Match 3-4 digit code surrounded by non-alphanumeric (except parens/commas)
-            pat = rf"(?:[\(,\s/:\-]|^){re.escape(code_num)}(?:[\),\s/:\.\-]|$)"
+            # Match 3-4 digit code surrounded by delimiters, excluding quantity/nutrition/price numbers and sub-type prefixes
+            pat = (
+                rf"(?<!₹)(?<!₹\s)(?<!rs\.)(?<!rs\s)"
+                rf"(?:[\(,\s/:\-]|^){re.escape(code_num)}"
+                rf"(?!\s*\()"
+                rf"(?!\s*(?:%|percent|g|gm|gms|mg|kg|ml|ltr|l|kcal|cal|kj|mcg|ug|iu|rs|/-)\b)"
+                rf"(?:[\),\s/:\.\-]|$)"
+            )
             if re.search(pat, normalized_text, re.IGNORECASE):
                 seen_codes.add(entry["code"])
                 found_additives.append(entry)
